@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سامانه هوشمند آموزش زبان انگلیسی</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind CSS Config for RTL and Custom Fonts -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Vazirmatn', 'ui-sans-serif', 'system-ui'],
+                        english: ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+        }
+    </script>
+    <!-- Google Fonts: Vazirmatn & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Vazirmatn:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            background-color: #f8fafc;
+        }
+        .english-font {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- App Container -->
+    <div id="app" class="flex-grow flex flex-col">
+        <!-- Dynamic Content injected by JS -->
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 left-5 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-20 opacity-0 flex items-center gap-3 z-50">
+        <span id="toast-icon" class="text-emerald-400"><i class="fa-solid fa-circle-check"></i></span>
+        <span id="toast-text" class="text-sm font-medium">عملیات با موفقیت انجام شد</span>
+    </div>
+
+    <script>
+        // --- DATA LAYER (In-Memory with LocalStorage persistence) ---
+        const DEFAULT_DATA = {
+            users: [
+                { id: "admin", username: "admin", password: "123", role: "admin", name: "مدیر سیستم" },
+                { id: "user3", username: "user3", password: "123", role: "user", name: "کاربر شماره ۳" },
+                { id: "user4", username: "user4", password: "123", role: "user", name: "کاربر شماره ۴" }
+            ],
+            lessons: [
+                { id: "L1", title: "درس اول: مقدمات زبان انگلیسی" },
+                { id: "L2", title: "درس دوم: مکالمات روزمره عمومی" }
+            ],
+            words: [
+                { id: "W1", word: "Beautiful", translation: "زیبا", lessonId: "L1", assignedUsers: ["user3", "user4"] },
+                { id: "W2", word: "Knowledge", translation: "دانش و آگاهی", lessonId: "L1", assignedUsers: ["user3"] },
+                { id: "W3", word: "Success", translation: "موفقیت", lessonId: "L2", assignedUsers: ["user4"] },
+                { id: "W4", word: "Challenge", translation: "چالش", lessonId: "L2", assignedUsers: ["user3", "user4"] }
+            ],
+            quizzes: [
+                { 
+                    id: "Q1", 
+                    title: "آزمون کلمات سطح پایه", 
+                    questions: [
+                        { q: "معنی کلمه 'Beautiful' چیست؟", options: ["زیبا", "زشت", "باهوش", "ساده"], correct: 0 },
+                        { q: "معنی کلمه 'Knowledge' چیست؟", options: ["توانایی", "دانش", "آرامش", "قدرت"], correct: 1 }
+                    ]
+                }
+            ],
+            // Progress & Leitner Data
+            // userProgress structure: { userId_wordId: { box: 1..5, reviews: 0, lastResult: null, score: 0 } }
+            progress: {
+                "user3_W1": { box: 2, reviews: 4, learned: false },
+                "user3_W2": { box: 1, reviews: 12, learned: false }, // high review = hard word
+                "user4_W1": { box: 5, reviews: 5, learned: true }
+            },
+            logs: [
+                { userId: "user3", action: "ورود به سیستم", timestamp: "۱۴۰۵/۰۳/۱۷ ۱۲:۳۰" },
+                { userId: "user3", action: "مرور کلمه 'Knowledge'", timestamp: "۱۴۰۵/۰۳/۱۷ ۱۲:۴۵" },
+                { userId: "user4", action: "ورود به سیستم", timestamp: "۱۴۰۵/۰۳/۱۷ ۱۴:۱۰" },
+                { userId: "user4", action: "اتمام لایتنر کلمه 'Beautiful'", timestamp: "۱۴۰۵/۰۳/۱۷ ۱۴:۱۵" }
+            ],
+            messages: [
+                { id: "M1", fromUserId: "user3", toUserId: "admin", text: "سلام استاد، کلمات جدید کی اضافه میشن؟", timestamp: "۱۴۰۵/۰۳/۱۷" }
+            ],
+            comments: [
+                { id: "C1", fromUserId: "admin", toUserId: "user3", text: "آفرین بر تو! مرور کلمه Knowledge رو بیشتر کن.", timestamp: "۱۴۰۵/۰۳/۱۷" }
+            ]
+        };
+
+        // Load data from localStorage or set defaults
+        let appData = JSON.parse(localStorage.getItem('english_lms_db')) || DEFAULT_DATA;
+        
+        function saveData() {
+            localStorage.setItem('english_lms_db', JSON.stringify(appData));
+        }
+
+        // --- AUTH STATE ---
+        let currentUser = JSON.parse(sessionStorage.getItem('current_user')) || null;
+
+        // --- STATE MANAGEMENT ---
+        let currentTab = "leitner"; // user default
+        let adminTab = "add-user"; // admin default
+        let selectedLessonFilter = "all";
+        let activeQuiz = null;
+        let quizAnswers = {};
+
+        // --- UTILS ---
+        function showToast(text, type = "success") {
+            const toast = document.getElementById('toast');
+            const toastText = document.getElementById('toast-text');
+            const toastIcon = document.getElementById('toast-icon');
+            
+            toastText.textContent = text;
+            if (type === "success") {
+                toastIcon.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>`;
+            } else {
+                toastIcon.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-500 text-lg"></i>`;
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function speak(word) {
+            if ('speechSynthesis' in window) {
+                // Speech synthesis natively uses Google voices if available in Chrome/browser
+                const utterance = new SpeechSynthesisUtterance(word);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.85; // Slightly slower for better learning
+                window.speechSynthesis.speak(utterance);
+                
+                // Track Speech as Activity Log
+                if (currentUser && currentUser.role === 'user') {
+                    addLog(currentUser.id, `تلفظ کلمه "${word}" را گوش داد`);
+                }
+            } else {
+                showToast("سیستم تلفظ صوتی روی این مرورگر پشتیبانی نمی‌شود.", "error");
+            }
+        }
+
+        function addLog(userId, action) {
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('fa-IR') + ' ' + now.toLocaleTimeString('fa-IR', {hour: '2-digit', minute:'2-digit'});
+            appData.logs.unshift({
+                userId: userId,
+                action: action,
+                timestamp: dateStr
+            });
+            saveData();
+        }
+
+        // --- VIEW CONTROLLERS ---
+        function login(username, password) {
+            const user = appData.users.find(u => u.username === username.trim() && u.password === password.trim());
+            if (user) {
+                currentUser = user;
+                sessionStorage.setItem('current_user', JSON.stringify(currentUser));
+                currentTab = user.role === 'admin' ? 'admin' : 'leitner';
+                addLog(user.id, "وارد سیستم شد");
+                renderApp();
+                showToast(`خوش آمدید ${user.name}`);
+            } else {
+                showToast("نام کاربری یا کلمه عبور اشتباه است.", "error");
+            }
+        }
+
+        function logout() {
+            if (currentUser) {
+                addLog(currentUser.id, "از سیستم خارج شد");
+            }
+            currentUser = null;
+            sessionStorage.removeItem('current_user');
+            renderApp();
+            showToast("با موفقیت خارج شدید");
+        }
+
+        // --- CONTROLLER ACTIONS ---
+        function handleCreateUser(username, password, name) {
+            if (!username || !password || !name) {
+                showToast("لطفاً تمامی فیلدها را پر کنید", "error");
+                return;
+            }
+            if (appData.users.find(u => u.username === username)) {
+                showToast("این نام کاربری قبلاً استفاده شده است", "error");
+                return;
+            }
+            const newUser = {
+                id: 'user_' + Date.now(),
+                username: username.trim(),
+                password: password.trim(),
+                role: 'user',
+                name: name.trim()
+            };
+            appData.users.push(newUser);
+            saveData();
+            showToast(`کاربر جدید "${name}" با موفقیت تعریف شد.`);
+            renderApp();
+        }
+
+        function handleCreateLesson(title) {
+            if (!title) {
+                showToast("عنوان درس نمی‌تواند خالی باشد", "error");
+                return;
+            }
+            const newLesson = {
+                id: 'L_' + Date.now(),
+                title: title.trim()
+            };
+            appData.lessons.push(newLesson);
+            saveData();
+            showToast("درس جدید با موفقیت اضافه شد.");
+            renderApp();
+        }
+
+        function handleCreateWord(word, translation, lessonId, assignedUsers) {
+            if (!word || !translation || !lessonId || assignedUsers.length === 0) {
+                showToast("لطفاً تمام فیلدها را پر کنید و حداقل یک کاربر را انتخاب نمایید", "error");
+                return;
+            }
+            const newWord = {
+                id: 'W_' + Date.now(),
+                word: word.trim(),
+                translation: translation.trim(),
+                lessonId: lessonId,
+                assignedUsers: assignedUsers
+            };
+            appData.words.push(newWord);
+            
+            // Log creation
+            assignedUsers.forEach(uId => {
+                const user = appData.users.find(u => u.id === uId);
+                addLog('admin', `تخصیص کلمه جدید "${word}" به ${user ? user.name : uId}`);
+            });
+
+            saveData();
+            showToast("کلمه با موفقیت ثبت و به کاربران اختصاص یافت.");
+            renderApp();
+        }
+
+        function handleCreateQuiz(title, qData) {
+            if (!title || qData.length === 0) {
+                showToast("لطفاً اطلاعات آزمون را به درستی پر کنید", "error");
+                return;
+            }
+            const newQuiz = {
+                id: 'Q_' + Date.now(),
+                title: title.trim(),
+                questions: qData
+            };
+            appData.quizzes.push(newQuiz);
+            saveData();
+            showToast("آزمون جدید با موفقیت تعریف شد.");
+            renderApp();
+        }
+
+        function handleSendComment(toUserId, commentText) {
+            if (!commentText || !toUserId) {
+                showToast("متن بازخورد خالی است!", "error");
+                return;
+            }
+            const newComment = {
+                id: 'C_' + Date.now(),
+                fromUserId: 'admin',
+                toUserId: toUserId,
+                text: commentText.trim(),
+                timestamp: new Date().toLocaleDateString('fa-IR')
+            };
+            appData.comments.push(newComment);
+            saveData();
+            showToast("بازخورد ادمین با موفقیت ارسال شد.");
+            renderApp();
+        }
+
+        function handleSendUserMessage(text) {
+            if (!text) {
+                showToast("لطفاً پیام خود را بنویسید", "error");
+                return;
+            }
+            const newMessage = {
+                id: 'M_' + Date.now(),
+                fromUserId: currentUser.id,
+                toUserId: 'admin',
+                text: text.trim(),
+                timestamp: new Date().toLocaleDateString('fa-IR')
+            };
+            appData.messages.push(newMessage);
+            addLog(currentUser.id, "پیامی به مدیر ارسال کرد");
+            saveData();
+            showToast("پیام شما برای مدیر سیستم ارسال شد.");
+            renderApp();
+        }
+
+        // --- LEITNER BOX & STATS CALCULATOR ---
+        function getLeitnerWordState(userId, wordId) {
+            const key = `${userId}_${wordId}`;
+            if (!appData.progress[key]) {
+                appData.progress[key] = {
+                    box: 1,
+                    reviews: 0,
+                    learned: false
+                };
+                saveData();
+            }
+            return appData.progress[key];
+        }
+
+        function reviewLeitnerWord(userId, wordId, remembered) {
+            const state = getLeitnerWordState(userId, wordId);
+            state.reviews += 1;
+            
+            const wordObj = appData.words.find(w => w.id === wordId);
+
+            if (remembered) {
+                if (state.box < 5) {
+                    state.box += 1;
+                } else {
+                    state.learned = true;
+                }
+                addLog(userId, `مرور موفق کلمه "${wordObj.word}" (انتقال به جعبه ${state.box})`);
+            } else {
+                state.box = 1; // resets to box 1 if forgotten (Classic Leitner)
+                state.learned = false;
+                addLog(userId, `مرور ناموفق کلمه "${wordObj.word}" (برگشت به جعبه ۱)`);
+            }
+            saveData();
+            renderApp();
+        }
+
+
+        // --- UI RENDER FUNCTIONS ---
+        function renderApp() {
+            const app = document.getElementById('app');
+            
+            if (!currentUser) {
+                app.innerHTML = renderLoginScreen();
+                return;
+            }
+
+            app.innerHTML = `
+                <!-- Top Navigation Bar -->
+                <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div class="flex justify-between items-center h-16">
+                            <!-- Logo and Brand -->
+                            <div class="flex items-center gap-3">
+                                <div class="bg-indigo-600 text-white p-2.5 rounded-xl shadow-md shadow-indigo-100">
+                                    <i class="fa-solid fa-graduation-cap text-xl"></i>
+                                </div>
+                                <div>
+                                    <h1 class="font-black text-slate-900 tracking-tight text-lg">مدرسه زبان هوشمند</h1>
+                                    <span class="text-xs text-slate-500 font-medium">آموزش گام به گام و تعاملی</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Profile & Action -->
+                            <div class="flex items-center gap-4">
+                                <div class="hidden sm:flex flex-col text-left">
+                                    <span class="text-sm font-bold text-slate-950">${currentUser.name}</span>
+                                    <span class="text-xs text-slate-400 font-semibold">${currentUser.role === 'admin' ? 'مدیر کل سیستم' : 'دانش‌آموز فعال'}</span>
+                                </div>
+                                <button onclick="logout()" class="flex items-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-2 rounded-xl text-sm font-bold transition-all duration-200">
+                                    <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                                    <span>خروج</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Core Main Container -->
+                <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
+                    ${currentUser.role === 'admin' ? renderAdminDashboard() : renderUserDashboard()}
+                </main>
+
+                <!-- Soft Elegant Footer -->
+                <footer class="bg-white border-t border-slate-100 py-6 text-center text-xs text-slate-400 font-medium">
+                    <p>تمام حقوق برای نرم‌افزار هوشمند آموزش لایتنر زبان محفوظ است © ۱۴۰۵</p>
+                </footer>
+            `;
+        }
+
+        // 1. --- LOGIN SCREEN ---
+        function renderLoginScreen() {
+            return `
+                <div class="min-h-screen flex items-center justify-center bg-slate-50 px-4">
+                    <div class="bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full flex flex-col gap-6 relative overflow-hidden">
+                        <!-- Background Accents -->
+                        <div class="absolute -top-10 -right-10 w-32 h-32 bg-indigo-50 rounded-full filter blur-xl"></div>
+                        <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-emerald-50 rounded-full filter blur-xl"></div>
+
+                        <div class="text-center z-10">
+                            <div class="bg-indigo-600 text-white w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-xl shadow-indigo-100">
+                                <i class="fa-solid fa-graduation-cap text-2xl"></i>
+                            </div>
+                            <h2 class="text-2xl font-black text-slate-900">به سامانه زبان خوش آمدید</h2>
+                            <p class="text-sm text-slate-400 mt-2 font-medium">اطلاعات حساب کاربری خود را وارد کنید</p>
+                        </div>
+
+                        <form id="login-form" class="flex flex-col gap-4 z-10" onsubmit="event.preventDefault(); login(document.getElementById('username').value, document.getElementById('password').value);">
+                            <div class="flex flex-col gap-1.5">
+                                <label for="username" class="text-sm font-bold text-slate-700">نام کاربری</label>
+                                <div class="relative">
+                                    <span class="absolute right-3.5 top-3.5 text-slate-400"><i class="fa-solid fa-user"></i></span>
+                                    <input type="text" id="username" placeholder="مثلاً: admin یا user3" required class="w-full pr-10 pl-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all outline-none text-slate-900 font-semibold">
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col gap-1.5">
+                                <label for="password" class="text-sm font-bold text-slate-700">کلمه عبور</label>
+                                <div class="relative">
+                                    <span class="absolute right-3.5 top-3.5 text-slate-400"><i class="fa-solid fa-lock"></i></span>
+                                    <input type="password" id="password" placeholder="••••••••" required class="w-full pr-10 pl-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all outline-none text-slate-900 font-semibold">
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-100 transition-all text-center mt-2 flex items-center justify-center gap-2">
+                                <span>ورود به حساب</span>
+                                <i class="fa-solid fa-arrow-left"></i>
+                            </button>
+                        </form>
+
+                        <div class="border-t border-slate-100 pt-4 text-center z-10">
+                            <span class="text-xs text-slate-400 font-medium">حساب آزمون: <strong class="text-slate-600">admin</strong> رمز: <strong class="text-slate-600">123</strong></span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 2. --- ADMIN DASHBOARD ---
+        function renderAdminDashboard() {
+            const usersList = appData.users.filter(u => u.role === 'user');
+            const lessonsList = appData.lessons;
+
+            return `
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+                    
+                    <!-- Left Column - Admin Nav/Stats -->
+                    <div class="lg:col-span-1 bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col gap-4">
+                        <div class="border-b border-slate-100 pb-3">
+                            <h3 class="font-black text-slate-900 text-base">منوی مدیریت ادمین</h3>
+                            <p class="text-xs text-slate-400">کنترل کامل برنامه‌ها و کاربران</p>
+                        </div>
+                        
+                        <!-- Admin Navigation Tabs -->
+                        <div class="flex flex-col gap-2">
+                            <button onclick="adminTab='add-user'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${adminTab === 'add-user' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-50 text-slate-500'}">
+                                <i class="fa-solid fa-user-plus w-5"></i>
+                                <span>تعریف کاربر جدید</span>
+                            </button>
+                            <button onclick="adminTab='lessons-words'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${adminTab === 'lessons-words' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-50 text-slate-500'}">
+                                <i class="fa-solid fa-book-open w-5"></i>
+                                <span>درس‌ها و واژه‌ها (تخصیص)</span>
+                            </button>
+                            <button onclick="adminTab='quizzes'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${adminTab === 'quizzes' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-50 text-slate-500'}">
+                                <i class="fa-solid fa-circle-question w-5"></i>
+                                <span>طراحی آزمون هوشمند</span>
+                            </button>
+                            <button onclick="adminTab='feedbacks'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${adminTab === 'feedbacks' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-50 text-slate-500'}">
+                                <i class="fa-solid fa-comment-dots w-5"></i>
+                                <span>کامنت و پیام کاربران</span>
+                            </button>
+                            <button onclick="adminTab='logs'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${adminTab === 'logs' ? 'bg-indigo-50 text-indigo-600' : 'hover:bg-slate-50 text-slate-500'}">
+                                <i class="fa-solid fa-chart-line w-5"></i>
+                                <span>گزارش فعالیت کاربران</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Right Column - Active Admin Tab Content -->
+                    <div class="lg:col-span-3 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm min-h-[500px]">
+                        ${renderAdminTabContent()}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdminTabContent() {
+            const usersList = appData.users.filter(u => u.role === 'user');
+            
+            switch (adminTab) {
+                case 'add-user':
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">ساخت کاربر جدید</h3>
+                                <p class="text-sm text-slate-400 mt-1">توسط این بخش می‌توانید کاربران جدید را عضو سامانه کرده و رمز عبورشان را تعریف کنید.</p>
+                            </div>
+
+                            <form onsubmit="event.preventDefault(); handleCreateUser(document.getElementById('new-username').value, document.getElementById('new-password').value, document.getElementById('new-name').value);" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl">
+                                <div class="flex flex-col gap-1.5 col-span-2">
+                                    <label class="text-sm font-bold text-slate-700">نام و نام خانوادگی کاربر</label>
+                                    <input type="text" id="new-name" placeholder="مثلاً: علی رضایی" class="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 font-semibold">
+                                </div>
+                                <div class="flex flex-col gap-1.5">
+                                    <label class="text-sm font-bold text-slate-700">نام کاربری (جهت ورود)</label>
+                                    <input type="text" id="new-username" placeholder="مثلاً: user5" class="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 font-semibold">
+                                </div>
+                                <div class="flex flex-col gap-1.5">
+                                    <label class="text-sm font-bold text-slate-700">رمز عبور کاربر</label>
+                                    <input type="text" id="new-password" placeholder="کلمه عبور" class="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 font-semibold">
+                                </div>
+                                <div class="col-span-2 mt-2">
+                                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3 rounded-xl transition-all shadow-md shadow-indigo-100">ثبت و ایجاد کاربر</button>
+                                </div>
+                            </form>
+
+                            <div class="border-t border-slate-100 pt-6">
+                                <h4 class="font-bold text-slate-900 mb-4">لیست کاربران فعلی سیستم (${usersList.length})</h4>
+                                <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                    <table class="w-full text-right text-sm">
+                                        <thead class="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-100">
+                                            <tr>
+                                                <th class="px-6 py-4">نام کاربر</th>
+                                                <th class="px-6 py-4">نام کاربری</th>
+                                                <th class="px-6 py-4">رمز عبور</th>
+                                                <th class="px-6 py-4">نقش</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100">
+                                            ${usersList.map(u => `
+                                                <tr class="hover:bg-slate-50 transition-colors">
+                                                    <td class="px-6 py-4 font-bold text-slate-900">${u.name}</td>
+                                                    <td class="px-6 py-4 font-mono text-slate-500">${u.username}</td>
+                                                    <td class="px-6 py-4 font-mono">${u.password}</td>
+                                                    <td class="px-6 py-4"><span class="bg-emerald-50 text-emerald-600 text-xs px-2.5 py-1 rounded-full font-bold">دانش‌آموز</span></td>
+                                                </tr>
+                                            `).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                
+                case 'lessons-words':
+                    return `
+                        <div class="flex flex-col gap-8">
+                            <!-- Section: Add Lesson -->
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">مدیریت درس‌ها</h3>
+                                <p class="text-sm text-slate-400 mt-1">پیش‌نیازی برای تفکیک مناسبت‌های یادگیری واژگان</p>
+                                
+                                <form onsubmit="event.preventDefault(); handleCreateLesson(document.getElementById('lesson-title').value);" class="flex flex-col sm:flex-row gap-3 mt-4 max-w-xl">
+                                    <input type="text" id="lesson-title" placeholder="مثلاً: درس سوم: افعال حرکتی" class="flex-grow px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 font-bold">
+                                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3 rounded-xl transition-all">ایجاد درس جدید</button>
+                                </form>
+                            </div>
+
+                            <!-- Section: Add Word with Custom Allocations (Special Requirement #3) -->
+                            <div class="border-t border-slate-100 pt-6">
+                                <h3 class="text-xl font-black text-slate-900">افزودن کلمه و تخصیص هوشمند به کاربر خاص</h3>
+                                <p class="text-sm text-slate-400 mt-1">کلمه دلخواه را وارد کرده و تعیین کنید برای کدام کاربران فعال شود. (مثلاً کلمات سخت‌تر برای کابر ۳ و کلمات پایه‌ای برای کاربر ۴)</p>
+
+                                <form onsubmit="event.preventDefault(); 
+                                    const checkedUsers = Array.from(document.querySelectorAll('.word-alloc-checkbox:checked')).map(el => el.value);
+                                    handleCreateWord(
+                                        document.getElementById('new-word-en').value,
+                                        document.getElementById('new-word-fa').value,
+                                        document.getElementById('word-lesson-id').value,
+                                        checkedUsers
+                                    );" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 max-w-2xl">
+                                    
+                                    <div class="flex flex-col gap-1.5">
+                                        <label class="text-sm font-bold text-slate-700">کلمه انگلیسی</label>
+                                        <input type="text" id="new-word-en" placeholder="e.g. Magnificent" class="w-full english-font px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 font-semibold" style="direction: ltr;">
+                                    </div>
+
+                                    <div class="flex flex-col gap-1.5">
+                                        <label class="text-sm font-bold text-slate-700">ترجمه فارسی کلمه</label>
+                                        <input type="text" id="new-word-fa" placeholder="مثلاً: باشکوه، دیدنی" class="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 font-bold">
+                                    </div>
+
+                                    <div class="flex flex-col gap-1.5 col-span-2">
+                                        <label class="text-sm font-bold text-slate-700">مربوط به درس</label>
+                                        <select id="word-lesson-id" class="w-full px-4 py-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 font-bold">
+                                            ${appData.lessons.map(l => `<option value="${l.id}">${l.title}</option>`).join('')}
+                                        </select>
+                                    </div>
+
+                                    <!-- User Custom Selection (Special Requirement #3) -->
+                                    <div class="flex flex-col gap-1.5 col-span-2">
+                                        <label class="text-sm font-bold text-slate-700">انتخاب کاربران هدف (تخصیص اختصاصی)</label>
+                                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-wrap gap-4 mt-1">
+                                            ${usersList.map(u => `
+                                                <label class="inline-flex items-center gap-2 bg-white px-4 py-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-indigo-50 transition-all">
+                                                    <input type="checkbox" value="${u.id}" class="word-alloc-checkbox rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                                                    <span class="text-sm font-bold text-slate-800">${u.name} (${u.username})</span>
+                                                </label>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+
+                                    <div class="col-span-2 mt-2">
+                                        <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-8 py-3.5 rounded-xl transition-all shadow-md shadow-emerald-100">افزودن کلمه و تخصیص</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    `;
+
+                case 'quizzes':
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">طراحی آزمون تستی هوشمند</h3>
+                                <p class="text-sm text-slate-400 mt-1">طراحی آزمون شامل سوالات چهار گزینه‌ای برای بررسی سطح کلمات زبان‌آموزان</p>
+                            </div>
+
+                            <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/50 flex flex-col gap-4 max-w-2xl">
+                                <div class="flex flex-col gap-1.5">
+                                    <label class="text-sm font-bold text-slate-700">عنوان آزمون</label>
+                                    <input type="text" id="quiz-title" placeholder="مثلاً: کوئیز نهایی درس اول" class="w-full px-4 py-3 rounded-xl border border-slate-200 font-bold bg-white">
+                                </div>
+
+                                <div class="border-t border-slate-200/60 pt-4 mt-2">
+                                    <h4 class="font-bold text-slate-900 text-sm mb-3">سوال شماره ۱ آزمون</h4>
+                                    <div class="flex flex-col gap-3">
+                                        <input type="text" id="q-question" placeholder="صورت سوال تستی (مثلاً: ترجمه کلمه Success چیست؟)" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white font-bold">
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <input type="text" id="q-opt1" placeholder="گزینه ۱ (صحیح)" class="px-4 py-2 rounded-xl border border-emerald-300 bg-emerald-50/20 text-slate-800 font-semibold">
+                                            <input type="text" id="q-opt2" placeholder="گزینه ۲" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold">
+                                            <input type="text" id="q-opt3" placeholder="گزینه ۳" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold">
+                                            <input type="text" id="q-opt4" placeholder="گزینه ۴" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-semibold">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button onclick="
+                                    const q = document.getElementById('q-question').value;
+                                    const o1 = document.getElementById('q-opt1').value;
+                                    const o2 = document.getElementById('q-opt2').value;
+                                    const o3 = document.getElementById('q-opt3').value;
+                                    const o4 = document.getElementById('q-opt4').value;
+                                    if(q && o1 && o2 && o3 && o4) {
+                                        handleCreateQuiz(document.getElementById('quiz-title').value, [
+                                            { q: q, options: [o1, o2, o3, o4], correct: 0 }
+                                        ]);
+                                    } else {
+                                        showToast('لطفا سوال و همه ۴ گزینه را پر کنید', 'error');
+                                    }
+                                " class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-md mt-4">ثبت و ایجاد آزمون سراسری</button>
+                            </div>
+                        </div>
+                    `;
+
+                case 'feedbacks':
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">پیام‌های دریافتی و ارسال کامنت بازخورد</h3>
+                                <p class="text-sm text-slate-400 mt-1">پیام‌های کاربران را مشاهده کرده و برای پیشرفت در یادگیری آن‌ها، کامنت و بازخورد بنویسید.</p>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+                                <!-- User Inbox Messages -->
+                                <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/50">
+                                    <h4 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
+                                        <i class="fa-solid fa-envelope-open-text text-indigo-500"></i>
+                                        <span>پیام‌های دریافتی از زبان‌آموزان</span>
+                                    </h4>
+                                    <div class="flex flex-col gap-3 max-h-96 overflow-y-auto pr-1">
+                                        ${appData.messages.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">پیامی یافت نشد.</p>` : ''}
+                                        ${appData.messages.map(msg => {
+                                            const u = appData.users.find(usr => usr.id === msg.fromUserId);
+                                            return `
+                                                <div class="bg-white p-4 rounded-xl border border-slate-200/60 shadow-sm flex flex-col gap-2">
+                                                    <div class="flex justify-between items-center text-xs">
+                                                        <span class="font-black text-indigo-600">${u ? u.name : 'کاربر نامعلوم'}</span>
+                                                        <span class="text-slate-400 font-mono">${msg.timestamp}</span>
+                                                    </div>
+                                                    <p class="text-sm text-slate-700 leading-relaxed font-semibold">${msg.text}</p>
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+
+                                <!-- Send Comment/Feedback to Specific User (Requirement #2) -->
+                                <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/50">
+                                    <h4 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
+                                        <i class="fa-solid fa-comment-medical text-emerald-500"></i>
+                                        <span>ارسال بازخورد و کامنت به کاربر</span>
+                                    </h4>
+                                    <div class="flex flex-col gap-4">
+                                        <div class="flex flex-col gap-1">
+                                            <label class="text-xs font-bold text-slate-600">انتخاب زبان‌آموز هدف</label>
+                                            <select id="comment-target-user" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold">
+                                                ${usersList.map(u => `<option value="${u.id}">${u.name} (${u.username})</option>`).join('')}
+                                            </select>
+                                        </div>
+                                        <div class="flex flex-col gap-1">
+                                            <label class="text-xs font-bold text-slate-600">متن بازخورد آموزشی</label>
+                                            <textarea id="comment-text-area" rows="4" placeholder="مثال: آفرین! سرعت مروورت بالا رفته ولی سعی کن در کلمه کلمات لایتنر دقت بیشتری کنی..." class="w-full p-4 rounded-xl border border-slate-200 bg-white font-medium"></textarea>
+                                        </div>
+                                        <button onclick="handleSendComment(document.getElementById('comment-target-user').value, document.getElementById('comment-text-area').value)" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition-all">ثبت و ارسال کامنت ادمین</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                case 'logs':
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">گزارش فعالیت کاربران (بند ۴)</h3>
+                                <p class="text-sm text-slate-400 mt-1">ردیابی دقیق و زنده تک‌تک فعالیت‌های زبان‌آموزان در سیستم</p>
+                            </div>
+
+                            <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/50">
+                                <div class="flex flex-col gap-3 max-h-[400px] overflow-y-auto pr-2">
+                                    ${appData.logs.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">هنوز هیچ فعالیتی ثبت نشده است.</p>` : ''}
+                                    ${appData.logs.map(log => {
+                                        const user = appData.users.find(u => u.id === log.userId);
+                                        const isSystem = log.userId === 'admin';
+                                        return `
+                                            <div class="bg-white px-4 py-3 rounded-xl border border-slate-200/60 flex justify-between items-center shadow-sm">
+                                                <div class="flex items-center gap-3">
+                                                    <span class="${isSystem ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'} w-8 h-8 rounded-full flex items-center justify-center text-xs">
+                                                        <i class="fa-solid ${isSystem ? 'fa-user-shield' : 'fa-user'}"></i>
+                                                    </span>
+                                                    <div>
+                                                        <span class="text-sm font-bold text-slate-900">${user ? user.name : 'سیستم'}</span>
+                                                        <span class="text-sm text-slate-500 mr-2 font-medium">${log.action}</span>
+                                                    </div>
+                                                </div>
+                                                <span class="text-xs text-slate-400 font-mono">${log.timestamp}</span>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+            }
+        }
+
+        // 3. --- USER DASHBOARD ---
+        function renderUserDashboard() {
+            // Get words assigned to this user
+            const assignedWords = appData.words.filter(w => w.assignedUsers.includes(currentUser.id));
+            
+            // Leitner box categorisation
+            const boxStats = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, learned: 0 };
+            assignedWords.forEach(w => {
+                const state = getLeitnerWordState(currentUser.id, w.id);
+                if (state.learned) {
+                    boxStats.learned += 1;
+                } else {
+                    boxStats[state.box] = (boxStats[state.box] || 0) + 1;
+                }
+            });
+
+            return `
+                <!-- Quick Stats Deck -->
+                <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm text-center">
+                        <span class="text-xs font-bold text-slate-400">کل کلمات من</span>
+                        <h4 class="text-2xl font-black text-slate-900 mt-1">${assignedWords.length}</h4>
+                    </div>
+                    <div class="bg-indigo-50 p-4 rounded-2xl border border-indigo-100 text-center">
+                        <span class="text-xs font-bold text-indigo-500">جعبه ۱ (نوآموز)</span>
+                        <h4 class="text-2xl font-black text-indigo-900 mt-1">${boxStats[1]}</h4>
+                    </div>
+                    <div class="bg-amber-50 p-4 rounded-2xl border border-amber-100 text-center">
+                        <span class="text-xs font-bold text-amber-600">جعبه ۲ تا ۴</span>
+                        <h4 class="text-2xl font-black text-amber-900 mt-1">${boxStats[2] + boxStats[3] + boxStats[4]}</h4>
+                    </div>
+                    <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-100 text-center">
+                        <span class="text-xs font-bold text-emerald-600">جعبه ۵</span>
+                        <h4 class="text-2xl font-black text-emerald-950 mt-1">${boxStats[5]}</h4>
+                    </div>
+                    <div class="bg-sky-50 p-4 rounded-2xl border border-sky-100 text-center col-span-2">
+                        <span class="text-xs font-bold text-sky-600">کلمات کاملاً یادگرفته‌شده 🎉</span>
+                        <h4 class="text-2xl font-black text-sky-950 mt-1">${boxStats.learned}</h4>
+                    </div>
+                </div>
+
+                <!-- Main Grid -->
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+                    
+                    <!-- Left Bar: Tabs -->
+                    <div class="lg:col-span-1 bg-white p-4 rounded-3xl border border-slate-200 shadow-sm flex flex-col gap-2">
+                        <button onclick="currentTab='leitner'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${currentTab === 'leitner' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'hover:bg-slate-50 text-slate-500'}">
+                            <i class="fa-solid fa-cubes-stacked w-5"></i>
+                            <span>جعبه لایتنر هوشمند</span>
+                        </button>
+                        <button onclick="currentTab='all-words'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${currentTab === 'all-words' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'hover:bg-slate-50 text-slate-500'}">
+                            <i class="fa-solid fa-list-check w-5"></i>
+                            <span>کلمات من & یادگرفته‌شده</span>
+                        </button>
+                        <button onclick="currentTab='difficulty'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${currentTab === 'difficulty' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'hover:bg-slate-50 text-slate-500'}">
+                            <i class="fa-solid fa-bolt w-5"></i>
+                            <span>تشخیص کلمات سخت/آسان</span>
+                        </button>
+                        <button onclick="currentTab='quizzes'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${currentTab === 'quizzes' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'hover:bg-slate-50 text-slate-500'}">
+                            <i class="fa-solid fa-square-poll-vertical w-5"></i>
+                            <span>آزمون‌ها</span>
+                        </button>
+                        <button onclick="currentTab='inbox'; renderApp();" class="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${currentTab === 'inbox' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'hover:bg-slate-50 text-slate-500'}">
+                            <i class="fa-solid fa-paper-plane w-5"></i>
+                            <span>ارتباط با مدیر</span>
+                        </button>
+                    </div>
+
+                    <!-- Right Bar: Tab Content -->
+                    <div class="lg:col-span-3 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm min-h-[450px]">
+                        ${renderUserTabContent(assignedWords)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderUserTabContent(assignedWords) {
+            switch (currentTab) {
+                // --- TAB 1: LEITNER SYSTEM PLAYGROUND ---
+                case 'leitner':
+                    // Filter words currently in boxes 1-5 (not fully learned yet)
+                    const activeLeitner = assignedWords.filter(w => {
+                        const st = getLeitnerWordState(currentUser.id, w.id);
+                        return !st.learned;
+                    });
+
+                    if (activeLeitner.length === 0) {
+                        return `
+                            <div class="text-center py-16 flex flex-col items-center gap-4">
+                                <div class="bg-emerald-50 text-emerald-600 w-16 h-16 rounded-full flex items-center justify-center text-2xl">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                </div>
+                                <h3 class="text-xl font-black text-slate-900">تبریک! جعبه لایتنر شما کاملاً خالی است!</h3>
+                                <p class="text-sm text-slate-400 max-w-sm">همه کلماتی که توسط مدیر به شما تخصیص داده شده بودند را به صورت کامل یاد گرفته‌اید.</p>
+                            </div>
+                        `;
+                    }
+
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">جعبه لایتنر فعال شما</h3>
+                                <p class="text-sm text-slate-400 mt-1">کلمه‌های اختصاصی خود را بر اساس تکرار یاد بگیرید. در صورت یادآوری به خانه بعدی می‌روند.</p>
+                            </div>
+
+                            <!-- Word Deck -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                ${activeLeitner.map(w => {
+                                    const state = getLeitnerWordState(currentUser.id, w.id);
+                                    return `
+                                        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/70 shadow-sm flex flex-col justify-between gap-4">
+                                            <div class="flex justify-between items-start">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="bg-indigo-100 text-indigo-700 text-xs px-2.5 py-1 rounded-full font-black">جعبه ${state.box}</span>
+                                                    <span class="bg-slate-200 text-slate-600 text-xs px-2.5 py-1 rounded-full font-bold">مرور: ${state.reviews} بار</span>
+                                                </div>
+                                                <button onclick="speak('${w.word}')" class="text-indigo-600 hover:text-indigo-800 bg-white hover:bg-indigo-50 w-8 h-8 rounded-full flex items-center justify-center border shadow-sm transition-all" title="تلفظ با صدای طبیعی گوگل">
+                                                    <i class="fa-solid fa-volume-high"></i>
+                                                </button>
+                                            </div>
+
+                                            <div class="text-center py-3">
+                                                <h4 class="text-3xl font-black text-slate-900 tracking-wide english-font mb-2">${w.word}</h4>
+                                                <!-- Click to reveal translation safely to avoid peeking -->
+                                                <details class="cursor-pointer group">
+                                                    <summary class="text-xs text-indigo-600 font-bold select-none outline-none group-open:hidden">👀 نمایش ترجمه فارسی</summary>
+                                                    <p class="text-lg font-black text-slate-700 mt-2 bg-white py-1 px-4 rounded-lg inline-block border border-slate-100 shadow-sm">${w.translation}</p>
+                                                </details>
+                                            </div>
+
+                                            <!-- Response Buttons -->
+                                            <div class="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                                                <button onclick="reviewLeitnerWord('${currentUser.id}', '${w.id}', false)" class="bg-rose-50 hover:bg-rose-100 text-rose-700 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1">
+                                                    <i class="fa-solid fa-times-circle text-sm"></i>
+                                                    <span>بلد نبودم (برگشت به خانه ۱)</span>
+                                                </button>
+                                                <button onclick="reviewLeitnerWord('${currentUser.id}', '${w.id}', true)" class="bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1 shadow-md shadow-emerald-100">
+                                                    <i class="fa-solid fa-check-circle text-sm"></i>
+                                                    <span>بلد بودم (ارتقاء خانه)</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `;
+
+                // --- TAB 2: MY WORDS & LEARNED ONES (Organized & Chic) ---
+                case 'all-words':
+                    const learnedWords = assignedWords.filter(w => getLeitnerWordState(currentUser.id, w.id).learned);
+                    const learningWords = assignedWords.filter(w => !getLeitnerWordState(currentUser.id, w.id).learned);
+
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">لیست واژگان اختصاصی من</h3>
+                                <p class="text-sm text-slate-400 mt-1">واژگانی که توسط مدیر اختصاصاً به شما آموزش داده می‌شود.</p>
+                            </div>
+
+                            <div class="flex border-b border-slate-100 gap-6">
+                                <button class="pb-3 border-b-2 border-indigo-600 font-black text-slate-900 text-sm">واژگان در حال یادگیری (${learningWords.length})</button>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                ${learningWords.length === 0 ? `<p class="text-xs text-slate-400 py-6">کلمه‌ای موجود نیست.</p>` : ''}
+                                ${learningWords.map(w => {
+                                    const state = getLeitnerWordState(currentUser.id, w.id);
+                                    return `
+                                        <div class="bg-white p-4 rounded-xl border border-slate-200 flex justify-between items-center shadow-sm">
+                                            <div class="flex items-center gap-3">
+                                                <button onclick="speak('${w.word}')" class="bg-indigo-50 text-indigo-600 w-9 h-9 rounded-full flex items-center justify-center hover:bg-indigo-100 transition-all">
+                                                    <i class="fa-solid fa-volume-high text-xs"></i>
+                                                </button>
+                                                <div>
+                                                    <h5 class="font-black text-slate-900 text-base english-font tracking-wide">${w.word}</h5>
+                                                    <span class="text-xs text-slate-400 font-bold">${w.translation}</span>
+                                                </div>
+                                            </div>
+                                            <span class="bg-indigo-50 text-indigo-700 text-xs px-2.5 py-1 rounded-full font-black">خانه ${state.box}</span>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+
+                            <div class="flex border-b border-slate-100 gap-6 mt-6">
+                                <button class="pb-3 border-b-2 border-emerald-600 font-black text-slate-900 text-sm">کلمات کاملاً یادگرفته‌شده (${learnedWords.length})</button>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                ${learnedWords.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 col-span-2">هنوز هیچ کلمه‌ای را به سطح یادگرفته‌شده (خانه ۵ لایتنر) نرسانده‌اید.</p>` : ''}
+                                ${learnedWords.map(w => `
+                                    <div class="bg-emerald-50/40 p-4 rounded-xl border border-emerald-100 flex justify-between items-center shadow-sm">
+                                        <div class="flex items-center gap-3">
+                                            <button onclick="speak('${w.word}')" class="bg-emerald-100 text-emerald-700 w-9 h-9 rounded-full flex items-center justify-center hover:bg-emerald-200 transition-all">
+                                                <i class="fa-solid fa-volume-high text-xs"></i>
+                                            </button>
+                                            <div>
+                                                <h5 class="font-black text-slate-900 text-base english-font tracking-wide line-through">${w.word}</h5>
+                                                <span class="text-xs text-slate-400 font-bold">${w.translation}</span>
+                                            </div>
+                                        </div>
+                                        <span class="bg-emerald-600 text-white text-xs px-2.5 py-1 rounded-full font-black">پاس شده ⭐</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+
+                // --- TAB 3: SMART DIFFICULTY CLASSIFIER (Requirement #3) ---
+                case 'difficulty':
+                    // Classifies words into Easy or Hard depending on total view counts
+                    // If a word is reviewed more than 10 times, it means it's HARD
+                    const threshold = 5; // simplified threshold for user preview
+                    const hardWords = assignedWords.filter(w => getLeitnerWordState(currentUser.id, w.id).reviews >= threshold);
+                    const easyWords = assignedWords.filter(w => getLeitnerWordState(currentUser.id, w.id).reviews < threshold);
+
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">تشخیص هوشمند سطح واژگان من</h3>
+                                <p class="text-sm text-slate-400 mt-1">الگوریتم لایتنر واژه‌هایی که بیشتر از <span class="text-indigo-600 font-bold">${threshold} بار</span> تکرار شده باشند را به عنوان کلمه سخت و مابقی را کلمه آسان طبقه‌بندی می‌کند.</p>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <!-- Hard Words Category -->
+                                <div class="bg-rose-50/50 p-5 rounded-2xl border border-rose-100">
+                                    <div class="flex items-center gap-2 text-rose-700 font-black mb-4">
+                                        <i class="fa-solid fa-fire text-lg"></i>
+                                        <span>کلمات سخت (نیاز به تمرکز زیاد)</span>
+                                    </div>
+                                    <div class="flex flex-col gap-3">
+                                        ${hardWords.length === 0 ? `<p class="text-xs text-slate-400 py-6 text-center">خوشبختانه کلمه سختی تا الان ندارید!</p>` : ''}
+                                        ${hardWords.map(w => {
+                                            const state = getLeitnerWordState(currentUser.id, w.id);
+                                            return `
+                                                <div class="bg-white p-3 rounded-xl border border-rose-100 flex justify-between items-center shadow-sm">
+                                                    <div>
+                                                        <span class="font-black text-slate-900 english-font">${w.word}</span>
+                                                        <span class="text-xs text-slate-400 block">${w.translation}</span>
+                                                    </div>
+                                                    <span class="bg-rose-100 text-rose-700 text-xs px-2 py-1 rounded-md font-bold">${state.reviews} بار تکرار</span>
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+
+                                <!-- Easy Words Category -->
+                                <div class="bg-emerald-50/50 p-5 rounded-2xl border border-emerald-100">
+                                    <div class="flex items-center gap-2 text-emerald-700 font-black mb-4">
+                                        <i class="fa-solid fa-feather-pointed text-lg"></i>
+                                        <span>کلمات آسان (تسلط خوب)</span>
+                                    </div>
+                                    <div class="flex flex-col gap-3">
+                                        ${easyWords.length === 0 ? `<p class="text-xs text-slate-400 py-6 text-center">کلمه‌ای یافت نشد.</p>` : ''}
+                                        ${easyWords.map(w => {
+                                            const state = getLeitnerWordState(currentUser.id, w.id);
+                                            return `
+                                                <div class="bg-white p-3 rounded-xl border border-emerald-100 flex justify-between items-center shadow-sm">
+                                                    <div>
+                                                        <span class="font-black text-slate-900 english-font">${w.word}</span>
+                                                        <span class="text-xs text-slate-400 block">${w.translation}</span>
+                                                    </div>
+                                                    <span class="bg-emerald-100 text-emerald-700 text-xs px-2 py-1 rounded-md font-bold">${state.reviews} مرور</span>
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                // --- TAB 4: QUIZZES ---
+                case 'quizzes':
+                    if (activeQuiz) {
+                        return renderQuizPlaying();
+                    }
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">آزمون‌های دوره</h3>
+                                <p class="text-sm text-slate-400 mt-1">خود را با زدن کوئیزهای تعریف شده توسط ادمین به چالش بکشید.</p>
+                            </div>
+
+                            <div class="flex flex-col gap-3">
+                                ${appData.quizzes.map(q => `
+                                    <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/60 flex justify-between items-center shadow-sm">
+                                        <div>
+                                            <h4 class="font-black text-slate-900 text-base">${q.title}</h4>
+                                            <p class="text-xs text-slate-400 mt-1">شامل ${q.questions.length} سوال تستی</p>
+                                        </div>
+                                        <button onclick="activeQuiz = ${JSON.stringify(q).replace(/"/g, '&quot;')}; quizAnswers = {}; renderApp();" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl transition-all shadow-md text-sm">شروع آزمون</button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+
+                // --- TAB 5: INBOX (Requirement #5) ---
+                case 'inbox':
+                    const myComments = appData.comments.filter(c => c.toUserId === currentUser.id);
+
+                    return `
+                        <div class="flex flex-col gap-6">
+                            <div>
+                                <h3 class="text-xl font-black text-slate-900">ارتباط با ادمین و بازخوردهای آموزشی</h3>
+                                <p class="text-sm text-slate-400 mt-1">می‌توانید پیام جدیدی بنویسید یا کامنت‌هایی که ادمین به کارنامه‌تان اضافه کرده را بخوانید.</p>
+                            </div>
+
+                            <!-- Comment from Admin Section (Requirement #2) -->
+                            <div class="bg-amber-50/50 p-5 rounded-2xl border border-amber-100">
+                                <h4 class="font-black text-amber-800 text-sm mb-3 flex items-center gap-2">
+                                    <i class="fa-solid fa-comment-dots"></i>
+                                    <span>پیام‌های اختصاصی ادمین به شما:</span>
+                                </h4>
+                                <div class="flex flex-col gap-3">
+                                    ${myComments.length === 0 ? `<p class="text-xs text-amber-600 font-bold">هنوز کامنتی از طرف ادمین ثبت نشده است.</p>` : ''}
+                                    ${myComments.map(c => `
+                                        <div class="bg-white p-4 rounded-xl border border-amber-100 shadow-sm leading-relaxed text-sm text-slate-700 font-semibold">
+                                            ${c.text}
+                                            <span class="block text-left text-xs text-slate-400 mt-2 font-mono">${c.timestamp}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <hr class="border-slate-100">
+
+                            <!-- Direct Message Writer -->
+                            <div class="flex flex-col gap-3">
+                                <h4 class="font-bold text-slate-900 text-sm">ارسال تیکت جدید به استاد</h4>
+                                <textarea id="user-msg-input" rows="3" placeholder="مثلاً: بابت کلمات لایتنر جدید ممنون، کلمات درس دوم کمی برایم سخت هستند..." class="w-full p-4 rounded-xl border border-slate-200 outline-none focus:border-indigo-500 font-medium"></textarea>
+                                <button onclick="handleSendUserMessage(document.getElementById('user-msg-input').value)" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl self-start transition-all shadow-md shadow-indigo-100">ارسال تیکت</button>
+                            </div>
+                        </div>
+                    `;
+            }
+        }
+
+        // --- SUB-PLAY: PLAYING A QUIZZ ---
+        function renderQuizPlaying() {
+            return `
+                <div class="flex flex-col gap-6">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h3 class="text-xl font-black text-slate-900">${activeQuiz.title}</h3>
+                            <p class="text-xs text-slate-400 mt-1">پاسخ‌های صحیح را علامت بزنید.</p>
+                        </div>
+                        <button onclick="activeQuiz = null; renderApp();" class="text-slate-500 bg-slate-100 hover:bg-slate-200 font-bold px-4 py-2 rounded-xl text-xs">انصراف</button>
+                    </div>
+
+                    <div class="flex flex-col gap-6">
+                        ${activeQuiz.questions.map((q, idx) => `
+                            <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/50">
+                                <span class="text-xs text-indigo-600 font-black">سوال ${idx + 1}</span>
+                                <p class="font-black text-slate-900 text-base mt-2 mb-4">${q.q}</p>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                    ${q.options.map((opt, oIdx) => {
+                                        const isSelected = quizAnswers[idx] === oIdx;
+                                        return `
+                                            <button onclick="quizAnswers[${idx}] = ${oIdx}; renderApp();" class="text-right px-4 py-3 rounded-xl border transition-all font-bold ${isSelected ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">
+                                                ${opt}
+                                            </button>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        `).join('')}
+
+                        <button onclick="
+                            let score = 0;
+                            activeQuiz.questions.forEach((q, idx) => {
+                                if(quizAnswers[idx] === q.correct) score++;
+                            });
+                            addLog(currentUser.id, 'آزمون تستی را با نمره ' + score + ' از ' + activeQuiz.questions.length + ' به پایان رساند');
+                            showToast('نتیجه آزمون شما: ' + score + ' پاسخ صحیح از ' + activeQuiz.questions.length + ' سوال');
+                            activeQuiz = null;
+                            renderApp();
+                        " class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-md text-center">ثبت و پایان نهایی آزمون</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- INITIAL APP TRIGGER ---
+        window.onload = function() {
+            renderApp();
+        };
+    </script>
+</body>
+</html>
